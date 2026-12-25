@@ -400,23 +400,69 @@
     }
 
     function parseMarkdownRecipe(md, fallback) {
-      const lines = md.split(/\r?\n/);
-      const ingredients = [], steps = [];
-      let mode = "";
-      for (const raw of lines) {
-        const line = raw.trim();
-        if (/^#+\s*.*(原料|食材|准备)/.test(line)) { mode = "ing"; continue; }
-        if (/^#+\s*.*(步骤|做法|计算)/.test(line)) { mode = "step"; continue; }
-        if (/^#+/.test(line)) { mode = ""; continue; }
-        if (mode === "ing" && /^[-*]\s+/.test(line)) {
-          const item = line.replace(/^[-*]\s+/, "").split(/[：:（(]/)[0].trim();
-          if (item && item.length <= 12) ingredients.push(item);
-        } else if (mode === "step" && /^(\d+\.|[-*])\s+/.test(line)) {
-          steps.push(line.replace(/^(\d+\.|[-*])\s+/, ""));
+  const lines = md.split(/\r?\n/);
+  const ingredients = [];
+  const steps = [];
+  let section = "other"; // "ing" | "step" | "other"
+
+  const toolWords = /(燃气灶|电磁炉|高压锅|砂锅|炒锅|平底锅|电饭煲|空气炸锅|微波炉|蒸锅|砧板|菜刀|量杯|电子秤)/;
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+
+    // 1. 识别 Markdown 标题切换区块
+    if (/^#{1,4}\s*/.test(line)) {
+      const title = line.replace(/^#{1,4}\s*/, "");
+      if (/(原料|食材|配料|准备|必备)/.test(title)) {
+        section = "ing";
+      } else if (/(步骤|做法|操作|制作|流程|烹饪)/.test(title)) {
+        section = "step";
+      } else {
+        section = "other";
+      }
+      continue;
+    }
+
+    // 2. 跳过明显是纯用量清单的行（如 "西红柿 3-4 个"、"食用油 20-30ml"）
+    const looksLikeQtyOnly = /^[\u4e00-\u9fa5A-Za-z0-9·/]+\s*\d+[\d.~-]*\s*(g|kg|ml|l|个|颗|根|片|勺|克|毫升|斤|两|把|块)?$/i.test(
+      line.replace(/^[-*]\s*|\d+[.)、]\s*/, "")
+    );
+
+    if (section === "ing") {
+      const m = line.match(/^[-*•]\s+(.+)$/);
+      if (m) {
+        const clean = m[1]
+          .replace(/\*\*|__|`|\[([^\]]+)\]\([^)]+\)/g, "$1")
+          .split(/[：:（(]/)[0]
+          .trim();
+        if (clean && clean.length <= 14 && !toolWords.test(clean) && !ingredients.includes(clean)) {
+          ingredients.push(clean);
         }
       }
-      return { ...fallback, ingredients: ingredients.length ? ingredients.slice(0, 8) : fallback.ingredients, steps: steps.length ? steps.slice(0, 8) : fallback.steps };
+    } else if (section === "step") {
+      const m = line.match(/^(?:\d+[.)、]|[-*•])\s*(.+)$/);
+      const text = (m ? m[1] : line)
+        .replace(/\*\*|__|`|\[([^\]]+)\]\([^)]+\)/g, "$1")
+        .trim();
+      // 过滤掉混在步骤里的纯原料行
+      if (text && !looksLikeQtyOnly && !/^(必备原料|计算|注意事项)/.test(text)) {
+        steps.push(text);
+      }
     }
+  }
+
+  // 如果正文里实在没抓到步骤，保留提示并带上原文链接，别用原料凑数
+  const finalSteps = steps.length
+    ? steps.slice(0, 12)
+    : ["该菜谱原文排版较特殊，建议点下方原文链接查看完整步骤。"];
+
+  return {
+    ...fallback,
+    ingredients: ingredients.length ? ingredients.slice(0, 10) : fallback.ingredients,
+    steps: finalSteps
+  };
+}
 
     async function syncRepo() {
       const status = document.getElementById("syncStatus");
