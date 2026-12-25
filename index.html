@@ -17,7 +17,7 @@
   <header class="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-stone-200 px-4 py-3 flex items-center justify-between gap-2">
     <div class="min-w-0">
       <h1 class="text-base font-bold truncate">HowToCook 随身灶台 Pro</h1>
-      <p id="syncStatus" class="text-[11px] text-stone-500 truncate">本地库就绪 · 营养查表 + AI 补菜已启用</p>
+      <p id="syncStatus" class="text-[11px] text-stone-500 truncate">本地库就绪 · 支持自建食谱与离线保存</p>
     </div>
     <div class="flex items-center gap-1.5 shrink-0">
       <button id="swBtn" class="text-[11px] px-2.5 py-1.5 rounded-full bg-stone-100 text-stone-700">离线SW</button>
@@ -86,7 +86,7 @@
       </div>
     </section>
 
-    <!-- Tab 3: 买菜清单 + 库管理 -->
+    <!-- Tab 3: 买菜清单 + 自建食谱 + 库管理 -->
     <section id="view-shop" class="hidden space-y-4">
       <div class="bg-white rounded-2xl p-4 shadow-sm border border-stone-200/70">
         <div class="flex items-center justify-between mb-2">
@@ -96,12 +96,32 @@
         <div id="shopList" class="divide-y divide-stone-100"></div>
       </div>
 
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-stone-200/70 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-sm">手动添加食谱（自动存入本地）</h3>
+          <span id="customCount" class="text-[11px] text-amber-700 font-medium"></span>
+        </div>
+        <div class="grid sm:grid-cols-3 gap-2">
+          <input id="newName" type="text" placeholder="菜名（必填，如 蒜蓉粉丝虾）" class="text-sm px-3 py-2 rounded-xl bg-stone-100 outline-none" />
+          <select id="newCat" class="text-sm px-3 py-2 rounded-xl bg-stone-100 outline-none">
+            <option>荤菜</option><option>素菜</option><option>水产</option><option>汤与粥</option>
+            <option>主食</option><option>早餐</option><option>凉菜/半成品</option>
+          </select>
+          <input id="newMins" type="number" min="1" max="300" value="20" placeholder="时长(分钟)" class="text-sm px-3 py-2 rounded-xl bg-stone-100 outline-none" />
+        </div>
+        <input id="newIng" type="text" placeholder="食材（用逗号或顿号分隔，如 虾、粉丝、蒜、生抽）" class="w-full text-sm px-3 py-2 rounded-xl bg-stone-100 outline-none" />
+        <textarea id="newSteps" rows="3" placeholder="制作步骤（每行一步）" class="w-full text-sm px-3 py-2 rounded-xl bg-stone-100 outline-none"></textarea>
+        <button id="addRecipeBtn" class="w-full py-2.5 rounded-xl bg-amber-600 text-white text-sm font-semibold active:scale-95">保存并设为当前菜谱</button>
+        <div id="customList" class="divide-y divide-stone-100 pt-1"></div>
+      </div>
+
       <div class="bg-white rounded-2xl p-4 shadow-sm border border-stone-200/70 space-y-2">
-        <h3 class="font-bold text-sm">菜谱库导入 / 导出（离线备份）</h3>
+        <h3 class="font-bold text-sm">菜谱库导入 / 导出（跨设备备份）</h3>
+        <p class="text-[11px] text-stone-500">导入 JSON 会按菜名合并，不会覆盖你已有的自建菜谱；导出后可传到其他设备或提交到 GitHub。</p>
         <div class="flex flex-wrap gap-2">
           <button id="exportBtn" class="text-xs px-3 py-1.5 rounded-lg bg-stone-900 text-white">导出 recipes.json</button>
           <label class="text-xs px-3 py-1.5 rounded-lg bg-stone-100 text-stone-800 cursor-pointer">
-            导入 JSON <input id="importFile" type="file" accept=".json" class="hidden" />
+            合并导入 JSON <input id="importFile" type="file" accept=".json" class="hidden" />
           </label>
         </div>
       </div>
@@ -117,7 +137,6 @@
   </nav>
 
   <script>
-    // 1. 轻量化中国常见食材营养查表（每份/100g 近似值：蛋白g、蔬菜分、碳水g、油脂g、千卡）
     const FOOD_TABLE = {
       "鸡蛋": [13, 0, 1.1, 8.8, 144], "西红柿": [0.9, 14, 4.0, 0.2, 19], "番茄": [0.9, 14, 4.0, 0.2, 19],
       "鸡翅": [17.4, 0, 0, 11.8, 194], "鸡翅中": [17.4, 0, 0, 11.8, 194], "黄瓜": [0.8, 15, 2.9, 0.2, 16],
@@ -214,6 +233,7 @@
       document.getElementById("poolCount").textContent = `匹配 ${pool.length} / 总计 ${state.recipes.length} 道`;
       const r = state.current || pool[0] || SEED_RECIPES[0];
       const n = calcNutrition(r);
+      const badge = r.custom ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-medium ml-1">自建</span>` : "";
       const linksHtml = (r.ingredients || []).map(ing => `
         <div class="flex flex-wrap items-center justify-between gap-2 py-1.5 border-b border-stone-100 last:border-0">
           <span class="text-sm font-medium">${ing}</span>
@@ -227,7 +247,7 @@
       document.getElementById("recipeCard").innerHTML = `
         <div class="flex items-start justify-between gap-2">
           <div>
-            <span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-medium">${r.cat} · 约${r.mins || 25}分钟 · 约${n.kcal}kcal</span>
+            <span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-medium">${r.cat} · 约${r.mins || 25}分钟 · 约${n.kcal}kcal</span>${badge}
             <h2 class="text-xl font-bold mt-1.5">${r.name}</h2>
             <p class="text-[11px] text-stone-400 mt-0.5">估算：蛋白 ${n.protein}g · 蔬菜分 ${n.veg} · 碳水 ${n.carb}g · 油脂 ${n.fat}g</p>
           </div>
@@ -244,6 +264,19 @@
           </ol>
         </div>
       `;
+    }
+
+    function renderCustomList() {
+      const customs = state.recipes.filter(r => r.custom);
+      document.getElementById("customCount").textContent = `已存 ${customs.length} 道自建`;
+      const el = document.getElementById("customList");
+      if (!customs.length) return (el.innerHTML = `<p class="text-xs text-stone-400">暂无自建食谱，在上方表单添加后会显示在这里。</p>`);
+      el.innerHTML = customs.map(r => `
+        <div class="py-2 flex items-center justify-between gap-2 text-sm">
+          <button onclick="openRecipeById('${r.id}')" class="text-left font-medium hover:text-amber-700 truncate">${r.name} <span class="text-xs text-stone-400">(${r.cat} · ${r.mins || 20}分)</span></button>
+          <button onclick="deleteRecipe('${r.id}')" class="text-xs text-rose-600 shrink-0">删除</button>
+        </div>
+      `).join("");
     }
 
     function getRangeLogs() {
@@ -293,15 +326,14 @@
     }
 
     function pick补菜Candidates(needVeg, needProtein, avoidHighFat) {
-      const scored = state.recipes.map(r => {
+      return state.recipes.map(r => {
         const n = calcNutrition(r);
         let score = 0;
         if (needVeg) score += n.veg * 2;
         if (needProtein) score += n.protein * 1.5;
         if (avoidHighFat) score -= n.fat * 1.2;
-        return { r, n, score };
-      }).sort((a, b) => b.score - a.score);
-      return scored.slice(0, 3).map(x => x.r);
+        return { r, score };
+      }).sort((a, b) => b.score - a.score).slice(0, 3).map(x => x.r);
     }
 
     function render补菜卡片(text) {
@@ -331,21 +363,16 @@
       const model = document.getElementById("aiModel").value.trim() || state.ai.model || "gpt-4o-mini";
       state.ai = { base, key, model }; save();
 
-      if (!base || !key) {
-        state.lastAiAdvice = localSummary; save(); render补菜卡片(localSummary); return;
-      }
+      if (!base || !key) { state.lastAiAdvice = localSummary; save(); render补菜卡片(localSummary); return; }
       document.getElementById("aiResult").innerHTML = `<p class="text-xs text-stone-500">正在请求 AI 体检...</p>`;
       try {
         const res = await fetch(`${base.replace(/\/$/, "")}/chat/completions`, {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-          body: JSON.stringify({
-            model,
-            messages: [
-              { role: "system", content: "你是家庭营养师，用简短中文指出缺口并给1条替换建议。" },
-              { role: "user", content: `${localSummary}\n菜品明细：${logs.map(x => x.name).join("、") || "无"}` }
-            ]
-          })
+          body: JSON.stringify({ model, messages: [
+            { role: "system", content: "你是家庭营养师，用简短中文指出缺口并给1条替换建议。" },
+            { role: "user", content: `${localSummary}\n菜品明细：${logs.map(x => x.name).join("、") || "无"}` }
+          ]})
         });
         const data = await res.json();
         const reply = data?.choices?.[0]?.message?.content || localSummary;
@@ -372,11 +399,9 @@
       `).join("");
     }
 
-    // 解析 HowToCook Markdown 正文里的食材与步骤
     function parseMarkdownRecipe(md, fallback) {
       const lines = md.split(/\r?\n/);
-      const ingredients = [];
-      const steps = [];
+      const ingredients = [], steps = [];
       let mode = "";
       for (const raw of lines) {
         const line = raw.trim();
@@ -390,11 +415,7 @@
           steps.push(line.replace(/^(\d+\.|[-*])\s+/, ""));
         }
       }
-      return {
-        ...fallback,
-        ingredients: ingredients.length ? ingredients.slice(0, 8) : fallback.ingredients,
-        steps: steps.length ? steps.slice(0, 8) : fallback.steps
-      };
+      return { ...fallback, ingredients: ingredients.length ? ingredients.slice(0, 8) : fallback.ingredients, steps: steps.length ? steps.slice(0, 8) : fallback.steps };
     }
 
     async function syncRepo() {
@@ -404,22 +425,16 @@
         const res = await fetch("https://api.github.com/repos/Anduin2017/HowToCook/git/trees/master?recursive=1");
         if (!res.ok) throw new Error();
         const data = await res.json();
-        const folderMap = {
-          meat_dish: "荤菜", vegetable_dish: "素菜", aquatic: "水产",
-          soup: "汤与粥", staple: "主食", breakfast: "早餐", "semi-finished": "凉菜/半成品"
-        };
+        const folderMap = { meat_dish: "荤菜", vegetable_dish: "素菜", aquatic: "水产", soup: "汤与粥", staple: "主食", breakfast: "早餐", "semi-finished": "凉菜/半成品" };
         const map = new Map(state.recipes.map(r => [r.name, r]));
         const items = (data.tree || []).filter(n => n.type === "blob" && n.path.startsWith("dishes/") && n.path.endsWith(".md"));
         for (const n of items) {
           const parts = n.path.split("/");
           const cat = folderMap[parts[1]] || "素菜";
           const name = decodeURIComponent(parts.slice(2).join("/").replace(/\.md$/, ""));
-          if (!map.has(name)) {
-            map.set(name, { id: n.path, name, cat, mins: 25, path: n.path, ingredients: [], steps: ["点击「刷新抽菜」或切换菜谱时将自动拉取正文步骤。"] });
-          }
+          if (!map.has(name)) map.set(name, { id: n.path, name, cat, mins: 25, path: n.path, ingredients: [], steps: ["点击「刷新抽菜」或切换菜谱时将自动拉取正文步骤。"] });
         }
         state.recipes = Array.from(map.values());
-        // 为当前菜谱尝试抓一次真实 Markdown 正文
         if (state.current?.path) {
           const mdRes = await fetch(`https://raw.githubusercontent.com/Anduin2017/HowToCook/master/${state.current.path}`);
           if (mdRes.ok) {
@@ -428,30 +443,51 @@
             state.recipes = Array.from(map.values());
           }
         }
-        save(); renderFilters(); renderRecipe();
+        save(); renderFilters(); renderRecipe(); renderCustomList();
         status.textContent = `已同步 ${state.recipes.length} 道菜谱索引`;
       } catch {
         status.textContent = "网络受限，已保留本地库与导入导出";
       }
     }
 
-    // 尝试在 http/https 下注册同源离线 Service Worker
+    document.getElementById("addRecipeBtn").addEventListener("click", () => {
+      const name = document.getElementById("newName").value.trim();
+      if (!name) return alert("请先填写菜名");
+      const cat = document.getElementById("newCat").value;
+      const mins = Math.max(1, Number(document.getElementById("newMins").value) || 20);
+      const ingredients = document.getElementById("newIng").value.split(/[,，、;；\n]+/).map(s => s.trim()).filter(Boolean);
+      const steps = document.getElementById("newSteps").value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      const recipe = {
+        id: "custom-" + Date.now(),
+        name, cat, mins, custom: true,
+        ingredients: ingredients.length ? ingredients : [name],
+        steps: steps.length ? steps : ["按个人习惯烹饪。"]
+      };
+      const idx = state.recipes.findIndex(r => r.name === name);
+      if (idx >= 0) state.recipes[idx] = { ...state.recipes[idx], ...recipe, id: state.recipes[idx].id };
+      else state.recipes.unshift(recipe);
+      state.current = state.recipes.find(r => r.name === name) || recipe;
+      save();
+      document.getElementById("newName").value = "";
+      document.getElementById("newIng").value = "";
+      document.getElementById("newSteps").value = "";
+      renderFilters(); renderRecipe(); renderCustomList();
+      alert(`已保存「${name}」到本地`);
+    });
+
+    window.deleteRecipe = (id) => {
+      state.recipes = state.recipes.filter(r => r.id !== id);
+      if (state.current?.id === id) state.current = state.recipes[0] || SEED_RECIPES[0];
+      save(); renderFilters(); renderRecipe(); renderCustomList();
+    };
+
     document.getElementById("swBtn").addEventListener("click", async () => {
       if (!location.protocol.startsWith("http")) return alert("请用本地服务或 GitHub Pages 打开以启用 Service Worker 离线缓存。");
       if (!("serviceWorker" in navigator)) return alert("当前浏览器不支持 Service Worker");
-      const swCode = `
-        const CACHE = "htc-pro-v1";
-        self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(["./"]))); self.skipWaiting(); });
-        self.addEventListener("fetch", e => { e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).catch(() => caches.match("./")))); });
-      `;
-      const blob = new Blob([swCode], { type: "application/javascript" });
-      const url = URL.createObjectURL(blob);
-      try {
-        await navigator.serviceWorker.register(url);
-        alert("Service Worker 已注册（当前会话缓存已激活）");
-      } catch {
-        alert("同源限制下建议把 sw.js 放同目录注册");
-      }
+      const swCode = `const CACHE="htc-pro-v1";self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(["./"])));self.skipWaiting();});self.addEventListener("fetch",e=>{e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request).catch(()=>caches.match("./"))));});`;
+      const url = URL.createObjectURL(new Blob([swCode], { type: "application/javascript" }));
+      try { await navigator.serviceWorker.register(url); alert("Service Worker 已注册（当前会话缓存已激活）"); }
+      catch { alert("同源限制下建议把 sw.js 放同目录注册"); }
     });
 
     window.setCat = (c) => { state.cat = c; save(); renderFilters(); renderRecipe(); };
@@ -475,10 +511,7 @@
       if (pick.path && (!pick.ingredients?.length || pick.steps?.[0]?.includes("自动拉取"))) {
         try {
           const res = await fetch(`https://raw.githubusercontent.com/Anduin2017/HowToCook/master/${pick.path}`);
-          if (res.ok) {
-            pick = parseMarkdownRecipe(await res.text(), pick);
-            state.recipes = state.recipes.map(r => r.id === pick.id ? pick : r);
-          }
+          if (res.ok) { pick = parseMarkdownRecipe(await res.text(), pick); state.recipes = state.recipes.map(r => r.id === pick.id ? pick : r); }
         } catch {}
       }
       state.current = pick; save(); renderRecipe();
@@ -495,7 +528,16 @@
     document.getElementById("importFile").addEventListener("change", async (e) => {
       const f = e.target.files?.[0]; if (!f) return;
       const arr = JSON.parse(await f.text());
-      if (Array.isArray(arr) && arr.length) { state.recipes = arr; state.current = arr[0]; save(); renderFilters(); renderRecipe(); alert(`已导入 ${arr.length} 道菜谱`); }
+      if (!Array.isArray(arr) || !arr.length) return;
+      const map = new Map(state.recipes.map(r => [r.name, r]));
+      for (const item of arr) {
+        if (!item?.name) continue;
+        const prev = map.get(item.name);
+        map.set(item.name, prev ? { ...item, custom: prev.custom || item.custom } : item);
+      }
+      state.recipes = Array.from(map.values());
+      save(); renderFilters(); renderRecipe(); renderCustomList();
+      alert(`已合并导入，当前共 ${state.recipes.length} 道菜谱`);
     });
     document.querySelectorAll(".range-btn").forEach(btn => btn.addEventListener("click", () => {
       state.range = btn.dataset.range;
@@ -513,7 +555,7 @@
     document.getElementById("aiBase").value = state.ai.base || "";
     document.getElementById("aiKey").value = state.ai.key || "";
     document.getElementById("aiModel").value = state.ai.model || "gpt-4o-mini";
-    renderFilters(); renderRecipe(); renderNutrition(); renderShop();
+    renderFilters(); renderRecipe(); renderNutrition(); renderShop(); renderCustomList();
   </script>
 </body>
 </html>
